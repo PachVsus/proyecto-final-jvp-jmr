@@ -1,0 +1,108 @@
+# Part II stack: Kafka (KRaft) + MongoDB + Mongo Express + Spark consumer.
+#
+#   docker compose up -d kafka mongo mongo-express      # infrastructure
+#   docker compose --profile consumer up consumer       # Spark Structured Streaming job
+#
+# Credentials come from .env (copy .env.example). Never commit .env.
+
+services:
+  kafka:
+    image: apache/kafka:3.9.0
+    container_name: p2-kafka
+    ports:
+      - "9092:9092"          # host listener (producer running on your machine)
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: PLAINTEXT://:29092,CONTROLLER://:9093,HOST://:9092
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:29092,HOST://localhost:9092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT,HOST:PLAINTEXT
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "true"
+      KAFKA_NUM_PARTITIONS: 3
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --list >/dev/null 2>&1"]
+      interval: 10s
+      timeout: 10s
+      retries: 12
+
+  kafka-init:
+    image: apache/kafka:3.9.0
+    container_name: p2-kafka-init
+    depends_on:
+      kafka:
+        condition: service_healthy
+    restart: "no"
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:29092 --create --if-not-exists
+        --topic $${KAFKA_TOPIC} --partitions 3 --replication-factor 1
+    environment:
+      KAFKA_TOPIC: ${KAFKA_TOPIC:-ecommerce-orders}
+
+  mongo:
+    image: mongo:7
+    container_name: p2-mongo
+    ports:
+      - "27017:27017"
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: ${MONGO_USER}
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_PASSWORD}
+    volumes:
+      - mongo-data:/data/db
+    healthcheck:
+      test: ["CMD-SHELL", "mongosh --quiet -u $${MONGO_INITDB_ROOT_USERNAME} -p $${MONGO_INITDB_ROOT_PASSWORD} --authenticationDatabase admin --eval 'db.runCommand({ping:1}).ok' | grep -q 1"]
+      interval: 10s
+      timeout: 10s
+      retries: 12
+
+  mongo-express:
+    image: mongo-express:1
+    container_name: p2-mongo-express
+    ports:
+      - "8081:8081"
+    environment:
+      ME_CONFIG_MONGODB_URL: mongodb://${MONGO_USER}:${MONGO_PASSWORD}@mongo:27017/?authSource=admin
+      ME_CONFIG_BASICAUTH: "false"
+    depends_on:
+      mongo:
+        condition: service_healthy
+
+  consumer:
+    image: apache/spark:${SPARK_VERSION:-3.5.3}-python3
+    container_name: p2-consumer
+    profiles: ["consumer"]
+    user: root
+    depends_on:
+      kafka-init:
+        condition: service_completed_successfully
+      mongo:
+        condition: service_healthy
+    environment:
+      KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      KAFKA_TOPIC: ${KAFKA_TOPIC:-ecommerce-orders}
+      MONGO_URI: mongodb://${MONGO_USER}:${MONGO_PASSWORD}@mongo:27017/?authSource=admin
+      MONGO_DB: ${MONGO_DB:-ecommerce}
+      CHECKPOINT_DIR: /checkpoints
+      STARTING_OFFSETS: ${STARTING_OFFSETS:-latest}
+    volumes:
+      - ./consumer:/app:ro
+      - checkpoints:/checkpoints
+      - ivy-cache:/tmp/ivy
+    command: >
+      /opt/spark/bin/spark-submit
+      --master local[2]
+      --conf spark.jars.ivy=/tmp/ivy
+      --conf spark.sql.shuffle.partitions=4
+      --packages org.apache.spark:spark-sql-kafka-0-10_2.12:${SPARK_VERSION:-3.5.3},org.mongodb.spark:mongo-spark-connector_2.12:10.4.1
+      /app/streaming_consumer.py
+
+volumes:
+  mongo-data:
+  checkpoints:
+  ivy-cache:
