@@ -3,7 +3,7 @@
 
 ITESO — Procesamiento de Datos Masivos
 
-> DRAFT. Remaining **[TODO]** items: Pull Request URL and a final review of the Neo4j-vs-MongoDB argument.
+> DRAFT. Remaining **[TODO]** item: final review of the Neo4j-vs-MongoDB argument in Section 1.
 
 ---
 
@@ -58,7 +58,8 @@ these questions better. [TODO: adjust if the team prefers a different argument.]
 
 ## 2. Producer Application
 
-File: `part2/producer/producer.py`. Pull Request: **[TODO: URL]**
+File: `part2/producer/producer.py`. Pull Request: <https://github.com/PachVsus/proyecto-final-jvp-jmr/pull/1>
+(contains the producer, the consumer, the validation scripts and the Docker Compose stack).
 
 - Reads the Part I JSON Lines files (or generates events with the same schema) and sends **one Kafka
   message per event** to topic `ecommerce-orders`; key = `event_id` so all messages for one event go

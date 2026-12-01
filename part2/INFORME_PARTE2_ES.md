@@ -65,7 +65,8 @@ sin responder mejor estas preguntas. [PENDIENTE: ajustar si el equipo prefiere o
 
 ## 2. Aplicación Productora
 
-Archivo: `part2/producer/producer.py`. Pull Request: **[PENDIENTE: URL]**
+Archivo: `part2/producer/producer.py`. Pull Request: <https://github.com/PachVsus/proyecto-final-jvp-jmr/pull/1>
+(contiene el productor, el consumidor, los scripts de validación y el stack de Docker Compose).
 
 - Lee los archivos JSON Lines de la Parte I (o genera eventos con el mismo esquema) y envía **un
   mensaje de Kafka por evento** al tópico `ecommerce-orders`; llave = `event_id`, de modo que todos
